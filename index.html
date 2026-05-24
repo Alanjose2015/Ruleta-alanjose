@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Ruleta Pro - Auto-Limpieza</title>
+    <style>
+        :root {
+            --primary: #25D366;
+            --accent: #ff0055;
+            --gold: #f1c40f;
+        }
+
+        body {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background: #0d1117;
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+            gap: 30px;
+            padding: 20px;
+        }
+
+        .main-container { display: flex; flex-direction: column; align-items: center; }
+
+        .wheel-container {
+            position: relative;
+            width: 400px;
+            height: 400px;
+            border-radius: 50%;
+            box-shadow: 0 0 30px rgba(37, 211, 102, 0.2);
+        }
+
+        .indicator {
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0; height: 0;
+            border-left: 20px solid transparent;
+            border-right: 20px solid transparent;
+            border-top: 35px solid var(--accent);
+            z-index: 10;
+        }
+
+        .wheel {
+            width: 100%; height: 100%;
+            border-radius: 50%;
+            border: 8px solid var(--gold);
+            position: relative;
+            overflow: hidden;
+            transition: transform 5s cubic-bezier(0.1, 0, 0.1, 1);
+            background: #16213e;
+        }
+
+        .number {
+            position: absolute;
+            width: 100%; height: 100%;
+            text-align: center;
+            font-weight: bold;
+            padding-top: 15px;
+            box-sizing: border-box;
+            transform-origin: center center;
+        }
+
+        .history-panel {
+            width: 300px;
+            height: 500px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 20px;
+            border: 1px solid var(--primary);
+            display: flex;
+            flex-direction: column;
+        }
+
+        #historyList {
+            list-style: none;
+            padding: 0;
+            overflow-y: auto;
+            flex-grow: 1;
+        }
+
+        .ws-card {
+            background: var(--primary);
+            color: white;
+            text-decoration: none;
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            padding: 15px;
+            border-radius: 12px;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        button#spinBtn {
+            margin-top: 30px;
+            padding: 15px 50px;
+            font-size: 20px;
+            cursor: pointer;
+            background: var(--gold);
+            border: none;
+            border-radius: 50px;
+            font-weight: bold;
+        }
+
+        button#spinBtn:disabled { background: #444; }
+    </style>
+</head>
+<body>
+
+    <div class="main-container">
+        <div class="wheel-container">
+            <div class="indicator"></div>
+            <div class="wheel" id="wheel"></div>
+        </div>
+        <button id="spinBtn" onclick="girar()">¡GIRAR!</button>
+    </div>
+
+    <div class="history-panel">
+        <h3>HISTORIAL (2H)</h3>
+        <p style="font-size: 11px; opacity: 0.7;">Los números expiran en 2 horas</p>
+        <div id="historyList"></div>
+    </div>
+
+    <script>
+        const wheel = document.getElementById('wheel');
+        const historyList = document.getElementById('historyList');
+        const spinBtn = document.getElementById('spinBtn');
+        
+        // TU NÚMERO CORREGIDO
+        const miTelefono = "5493815727447"; 
+        let currentRotation = 0;
+
+        window.onload = () => {
+            for (let i = 1; i <= 36; i++) {
+                const div = document.createElement('div');
+                div.className = 'number';
+                div.innerText = i;
+                div.style.transform = `rotate(${(i-1) * 10}deg)`;
+                div.style.color = i % 2 === 0 ? '#fff' : '#25D366';
+                wheel.appendChild(div);
+            }
+            limpiarYRenderizar();
+        };
+
+        function girar() {
+            spinBtn.disabled = true;
+            const extra = Math.floor(Math.random() * 360);
+            currentRotation += 1800 + extra;
+            wheel.style.transform = `rotate(${currentRotation}deg)`;
+
+            setTimeout(() => {
+                const angle = (360 - (currentRotation % 360)) % 360;
+                const winner = Math.floor(angle / 10) + 1;
+                guardar(winner);
+                spinBtn.disabled = false;
+            }, 5000);
+        }
+
+        function guardar(num) {
+            let datos = JSON.parse(localStorage.getItem('ruleta_v4')) || [];
+            datos.unshift({
+                numero: num,
+                timestamp: Date.now(), // Guardamos el momento exacto
+                hora: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            });
+            localStorage.setItem('ruleta_v4', JSON.stringify(datos));
+            limpiarYRenderizar();
+        }
+
+        function limpiarYRenderizar() {
+            let datos = JSON.parse(localStorage.getItem('ruleta_v4')) || [];
+            const dosHorasEnMs = 2 * 60 * 60 * 1000;
+            const ahora = Date.now();
+
+            // FILTRAR: Solo dejamos los que tienen menos de 2 horas
+            const datosLimpios = datos.filter(item => (ahora - item.timestamp) < dosHorasEnMs);
+            
+            // Guardar la lista limpia
+            localStorage.setItem('ruleta_v4', JSON.stringify(datosLimpios));
+
+            // Dibujar en pantalla
+            historyList.innerHTML = '';
+            datosLimpios.forEach(item => {
+                const a = document.createElement('a');
+                a.className = 'ws-card';
+                const msg = encodeURIComponent(`¡Hola! Gané con el número ${item.numero}.`);
+                
+                // SOLUCIÓN AL PROBLEMA DE WHATSAPP:
+                a.href = "https://wa.me" + miTelefono + "?text=" + msg;
+                
+                a.target = "_blank";
+                a.innerHTML = `<span>#${item.numero}</span> <span>${item.hora} 📲</span>`;
+                historyList.appendChild(a);
+            });
+        }
+
+        // Revisar cada minuto si hay algo que borrar
+        setInterval(limpiarYRenderizar, 60000);
+
+    </script>
+</body>
+</html>
